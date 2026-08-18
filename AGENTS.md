@@ -34,18 +34,31 @@ anything already decided. Two models agreeing on a trivial question is not signa
 
 ## Disagreement protocol
 
-The two answers are produced independently; a fresh session reconciles them. That session
-needs repo and tool access — a reconciler with only the two documents resolves factual
-splits by prose quality, which favors whichever model wrote more confidently. Reconcile by:
+Both models answer independently, **both** reconcile the pair, and then the two
+reconciliations are compared. That last stage is where the signal is.
 
-1. **Classify** each delta: factual (one is provably wrong), judgment (both defensible),
+**Footing is a deliberate choice.** GPT usually answers without the repo. That is not an
+oversight — a model that reads the code inherits its framing, and the outside view is
+what catches architectural mistakes. Ground it (`bin/gpt`) only when the answer is a
+specific line of code. Record which footing was used; it inverts how a disagreement reads:
+un-faded disagreement about architecture is signal, un-faded disagreement about a code
+fact is speculation until re-run with the file.
+
+When the two reconciliations agree, accept it — but check the agreement rests on evidence
+and not on both restating the same conventional wisdom. When they split:
+
+1. **Classify** the delta: factual (one is provably wrong), judgment (both defensible),
    or scope (they answered different questions).
-2. **Resolve factual deltas by checking**, never by preferring a source. Run the code,
-   read the file, fetch the doc.
+2. **Resolve factual deltas by checking**, never by preferring a source or the better
+   prose. Run the code, read the file, re-ask grounded.
 3. **State judgment deltas out loud** with a pick and a reason. Never average two
    positions into mush, and never adopt the other model's answer to seem even-handed.
 4. **Surface the unique finds.** The highest-value output of a two-model run is usually
    the thing exactly one of them saw — not the overlap.
+
+An un-faded objection that still holds after being handed the file is the strongest
+finding this process can produce. An unresolved split is a legitimate outcome; a
+synthesized middle position that hides one is not.
 
 Convergence is not correctness. Two models trained on the same internet can be
 confidently wrong together; say so when the agreement looks like an echo.

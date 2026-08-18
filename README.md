@@ -48,45 +48,65 @@ Verify every finding marked "likely" or "uncertain" before building on it.
 
 ### Two models, reconciled
 
-The flow: Claude answers in its own session, GPT answers independently, and a **fresh
-session reconciles the two**. That structure is right — independence is real, and a
-reconciler that authored neither answer has no stake in defending one. A model grading
-its own answer against a rival's is the worse judge.
+The flow, in four stages:
 
-The defect is not ordering, it's **what the reconciler can do once it has both answers.**
-A fresh session holds two documents and nothing else — no repo, no files, no run history.
-So when the answers contradict each other on a *fact*, it has only the writing to go on,
-and it picks the more convincing prose.
+1. **Claude answers** in its own session, without seeing GPT.
+2. **GPT answers** the same question, without seeing Claude.
+3. **Both reconcile** — a fresh Claude session and GPT each compare the two answers.
+4. **The two reconciliations get compared.**
 
-That bias has a direction. GPT writes more fluently and asserts more confidently than a
-session that was hedging against files it could actually read — so a context-free
-reconciler systematically rules for GPT on exactly the questions where Claude was
-grounded and GPT was inferring.
+Stages 1–3 work. Stage 4 is where the leverage is, and it's the stage that usually
+doesn't get run.
 
-**So the reconciling session is the one that needs tools and repo access.** It is not a
-reader comparing two essays; it is an investigator holding two witness statements, and
-factual splits get resolved by running the code, not by judging the argument.
+**Withholding the repo from GPT is deliberate.** A model that reads the code inherits the
+code's framing and optimizes inside it. A model that hears only the problem can ask
+whether the thing should be shaped that way at all — which is the question that catches
+architectural mistakes, and the reason to run a second model at all. Grounding is not
+free; it costs the outside view.
 
-`/tribunal` runs that: establish what each side could see, sort every delta into
-factual / judgment / scope, resolve the factual bin by *checking*, then run an explicit
-pass against fluency bias before the verdict.
+Route by question type:
+
+| Question | Footing | Why |
+|---|---|---|
+| Architecture, schema, "should we even do it this way" | **Un-faded** — ChatGPT app, no repo | Framing independence is the product. Repo access buys agreement with the status quo. |
+| Strategy, positioning, investor-facing framing | **Un-faded** | Same, and closer to how the reader meets it. |
+| Bugs, diff review, "does this code do X" | **Grounded** — `bin/gpt`, reads the tree | Un-faded here is confident speculation about a file it never read. |
+
+Footing inverts how a disagreement reads. Un-faded GPT disagreeing about **architecture**
+is signal — it isn't captured by the implementation. Un-faded GPT disagreeing about a
+**code fact** is speculation. The test is one command:
+
+```bash
+bin/gpt -f src/underwrite.ts "You previously argued X without seeing this file. Does it still hold? Quote the lines that decide it."
+```
+
+Folds once grounded → it was speculation, disagreement dissolves. **Holds after reading
+the code → real finding.** An outside-view objection that survived contact with the
+implementation is the most valuable thing this process produces, and neither lane finds
+it alone.
+
+**Stage 4 exploits the fact that the two reconcilers have opposite biases.** Agreement is
+real evidence — two judges with different thumbs on the scale landing in the same place.
+A split is the highest-signal event in the run: the disagreement survived two independent
+adjudications, so it isn't one judge's artifact. That's the moment to stop reading and
+start checking, which is why stage 4 is the one stage that needs repo and tool access.
+
+`/tribunal` runs stage 4: locate the split, classify it factual / judgment / scope,
+resolve factual splits by running the code rather than by which reconciliation reads
+better, and flag evidence-free agreement as echo rather than confirmation.
 
 ```bash
 bin/gpt -e xhigh "Is this schema going to bite me at 10M rows?"
 git diff | bin/gpt -s contracts/findings.schema.json "Review for correctness bugs only."
-bin/gpt -f src/underwrite.ts "Find the arithmetic error. There is one."
 ```
 
-### Which GPT surface for which question
+### Which GPT surface
 
-Not interchangeable — picking wrong wastes the run.
+Not interchangeable — Codex has no Deep Research, and the app can't read the tree.
 
-| Surface | Use for | Why |
-|---|---|---|
-| **ChatGPT app** (Sol, Ultra / Deep Research) | Open questions, vendor and market research, anything needing the live web | Codex has no Deep Research. Pair with `contracts/deep-research-preamble.md`. |
-| **`bin/gpt`** (Codex) | Architecture, schema, a diff, a bug — anything grounded in this repo | Runs read-only *inside the tree*, so GPT argues from the same files Claude had. Closes the footing gap. |
-
-Both feed the same reconciler.
+- **ChatGPT app (Sol, Ultra / Deep Research)** — the un-faded lane, plus anything needing
+  the live web. Default for architecture and strategy. Pair with the handoff preamble.
+- **`bin/gpt` (Codex)** — the grounded lane, and the instrument for the fold-or-hold test.
 
 ## Deliberate omissions
 
