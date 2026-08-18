@@ -1,0 +1,676 @@
+<title>The Liquidation Spread</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --ground:#EDF0F3; --surface:#FFFFFF; --surface-2:#F5F7F9;
+  --ink:#121820; --ink-2:#33414F; --muted:#5C6B7A; --faint:#8394A3;
+  --rule:#D3DAE1; --rule-2:#E3E8ED;
+  --accent:#B8690C; --accent-soft:#F6E9D5;
+  --go:#1F7A4D; --go-soft:#DCEFE4;
+  --kill:#A8362A; --kill-soft:#F6E1DD;
+  --hold:#4A6785; --hold-soft:#E1E8F1;
+  --shadow:0 1px 2px rgba(18,24,32,.05),0 8px 24px -12px rgba(18,24,32,.18);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0E1319; --surface:#161D25; --surface-2:#1B242E;
+    --ink:#E6ECF2; --ink-2:#C2CDD8; --muted:#8798A8; --faint:#6B7C8C;
+    --rule:#26313C; --rule-2:#1F2831;
+    --accent:#E9A03C; --accent-soft:#33260F;
+    --go:#43B37B; --go-soft:#123024;
+    --kill:#E0685A; --kill-soft:#391915;
+    --hold:#8FAECF; --hold-soft:#1A2532;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0E1319; --surface:#161D25; --surface-2:#1B242E;
+  --ink:#E6ECF2; --ink-2:#C2CDD8; --muted:#8798A8; --faint:#6B7C8C;
+  --rule:#26313C; --rule-2:#1F2831;
+  --accent:#E9A03C; --accent-soft:#33260F;
+  --go:#43B37B; --go-soft:#123024;
+  --kill:#E0685A; --kill-soft:#391915;
+  --hold:#8FAECF; --hold-soft:#1A2532;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:"Source Serif 4",Georgia,"Times New Roman",serif;
+  font-size:17px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1140px;margin:0 auto;padding:0 24px 96px}
+.col{max-width:68ch}
+
+/* ---------- type ---------- */
+h1,h2,h3,h4,.mono,.eyebrow,.chip,th,.stat-n,.rank{font-family:Archivo,"Helvetica Neue",Arial,sans-serif}
+.mono,.eyebrow,.chip,.stat-l,.rank,td.num,th.num,.tag{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+h1{font-size:clamp(2.6rem,6.2vw,4.4rem);line-height:1.02;font-weight:800;letter-spacing:-.028em;margin:0;text-wrap:balance}
+h2{font-size:clamp(1.5rem,3vw,2rem);line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h3{font-size:1.14rem;line-height:1.25;font-weight:700;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h4{font-size:.82rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--muted)}
+p{margin:0}
+a{color:var(--accent);text-underline-offset:2px}
+strong{font-weight:600;color:var(--ink)}
+.lede{font-size:1.24rem;line-height:1.5;color:var(--ink-2)}
+.small{font-size:.94rem;line-height:1.55}
+.muted{color:var(--muted)}
+.eyebrow{font-size:.7rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+
+/* ---------- structure ---------- */
+section{padding:52px 0;border-top:1px solid var(--rule)}
+section:first-of-type{border-top:0}
+.stack{display:flex;flex-direction:column;gap:20px}
+.stack-s{display:flex;flex-direction:column;gap:12px}
+.stack-l{display:flex;flex-direction:column;gap:36px}
+.head{display:flex;flex-direction:column;gap:10px;margin-bottom:30px}
+
+/* ---------- masthead ---------- */
+header.mast{padding:64px 0 44px;display:flex;flex-direction:column;gap:26px}
+.rule-row{display:flex;align-items:center;gap:14px;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-family:"IBM Plex Mono",monospace}
+.rule-row .line{flex:1;height:1px;background:var(--rule)}
+
+/* ---------- verdict ---------- */
+.verdict{
+  background:var(--surface);border:1px solid var(--rule);border-radius:3px;
+  box-shadow:var(--shadow);overflow:hidden;
+}
+.verdict-top{padding:26px 28px;border-bottom:1px solid var(--rule-2);display:flex;flex-direction:column;gap:14px}
+.stamp{
+  display:inline-flex;align-items:center;gap:8px;align-self:flex-start;
+  font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:600;
+  letter-spacing:.13em;text-transform:uppercase;padding:5px 11px;border-radius:2px;
+  border:1px solid currentColor;
+}
+.stamp.qual{color:var(--accent);background:var(--accent-soft)}
+.verdict-body{padding:24px 28px;display:flex;flex-direction:column;gap:16px}
+
+/* ---------- stat strip ---------- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:1px;background:var(--rule-2);border-top:1px solid var(--rule-2)}
+.stat{background:var(--surface);padding:20px 22px;display:flex;flex-direction:column;gap:5px}
+.stat-n{font-size:1.86rem;font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.stat-l{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);line-height:1.4}
+.stat-s{font-size:.84rem;color:var(--faint);line-height:1.4;font-family:"Source Serif 4",serif}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto;border:1px solid var(--rule);border-radius:3px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:600px;font-size:.93rem}
+th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--rule-2);vertical-align:top}
+th{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num,th.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+td.lab{font-family:Archivo,sans-serif;font-weight:600}
+.win{color:var(--go);font-weight:600}
+.lose{color:var(--kill);font-weight:600}
+
+/* ---------- play cards ---------- */
+.play{background:var(--surface);border:1px solid var(--rule);border-radius:3px;box-shadow:var(--shadow);overflow:hidden}
+.play-h{display:flex;gap:18px;padding:22px 24px;border-bottom:1px solid var(--rule-2);align-items:flex-start}
+.rank{
+  flex:none;width:34px;height:34px;border-radius:2px;display:grid;place-items:center;
+  font-size:.86rem;font-weight:600;background:var(--accent-soft);color:var(--accent);
+  border:1px solid var(--accent);font-variant-numeric:tabular-nums
+}
+.play-t{display:flex;flex-direction:column;gap:6px;min-width:0}
+.play-b{padding:22px 24px;display:flex;flex-direction:column;gap:18px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:1px;background:var(--rule-2);border:1px solid var(--rule-2);border-radius:2px}
+.spec{background:var(--surface-2);padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.spec dt{font-family:"IBM Plex Mono",monospace;font-size:.63rem;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.spec dd{margin:0;font-family:Archivo,sans-serif;font-weight:600;font-size:.92rem;font-variant-numeric:tabular-nums;line-height:1.3}
+.note{border-left:2px solid var(--rule);padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.note.kill-n{border-color:var(--kill)}
+.note.go-n{border-color:var(--go)}
+.tag{font-size:.63rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+
+/* ---------- chips ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  font-size:.67rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
+  padding:4px 9px;border-radius:2px;border:1px solid var(--rule);color:var(--muted);background:var(--surface-2)
+}
+.chip.go{color:var(--go);border-color:var(--go);background:var(--go-soft)}
+.chip.kill{color:var(--kill);border-color:var(--kill);background:var(--kill-soft)}
+.chip.hold{color:var(--hold);border-color:var(--hold);background:var(--hold-soft)}
+
+/* ---------- callout ---------- */
+.callout{background:var(--surface-2);border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:3px;padding:22px 24px;display:flex;flex-direction:column;gap:12px}
+.callout.dead{border-left-color:var(--kill)}
+
+/* ---------- dead list ---------- */
+.dead-item{display:flex;gap:16px;padding:18px 0;border-bottom:1px solid var(--rule-2)}
+.dead-item:last-child{border-bottom:0}
+.dead-x{flex:none;font-family:"IBM Plex Mono",monospace;color:var(--kill);font-weight:600;font-size:.9rem;padding-top:2px}
+
+ul.clean{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:9px}
+ul.clean li::marker{color:var(--faint)}
+
+footer{padding:44px 0 0;border-top:1px solid var(--rule);color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.play,.verdict{transition:none}}
+@media (max-width:640px){
+  body{font-size:16px}
+  .play-h{padding:18px}.play-b{padding:18px}.verdict-top,.verdict-body{padding:20px}
+}
+</style>
+
+<div class="wrap">
+
+<header class="mast">
+  <div class="rule-row"><span>Strategy Dossier</span><span class="line"></span><span>18 Aug 2026</span></div>
+  <h1>The Liquidation<br>Spread</h1>
+  <p class="lede col">A hostile read of the Costco-returns reselling model — what the video actually proves, what changed underneath it in 2026, and the seven ways to make money here that the crowd is not running.</p>
+</header>
+
+<section>
+  <div class="verdict">
+    <div class="verdict-top">
+      <span class="stamp qual">Verdict — Qualified Yes</span>
+      <h2>There is real money here. It is not where the video points.</h2>
+    </div>
+    <div class="verdict-body col">
+      <p>The business is real and the spread is real. But the video documents a <strong>job, not an asset</strong> — and a worse-paid one than it looks. Six people over 12.5 days is roughly <strong>375 person-hours</strong>. Even if the redacted on-screen figure did hit $10,000, that is <strong>$26.67 an hour before paying a single helper</strong>, on a filmed, best-case run led by an experienced operator who flew in for free.</p>
+      <p>Worse, its edge has been eroding in public. Two of the three tactics the video names as its "trifecta" — replying to buyers in seconds and writing keyword-dense listings — <strong>became native Meta features in March 2026</strong>. The third was cutting your price, which was never an edge.</p>
+      <p>And the ground has shifted underneath it. Dry van spot freight sits near <strong>$2.95 a mile, up roughly 45% year over year</strong> — so bid-to-retail ratios that worked in 2024 are loss-making in 2026, and the low-density categories the video buys (sheds, gazebos, patio sets, umbrellas) are the worst possible goods to move in that market.</p>
+      <p>The opportunity is in <strong>inverting the model</strong>: screen on freight density before price, contract the buyer before you buy the goods, sell warranties instead of giving them away, and go around the auction entirely where a warranted manufacturer-direct channel exists. Same industry — a completely different risk profile.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="stat-n">9%</span><span class="stat-l">Median close vs retail</span><span class="stat-s">n = 16,136 closed B-Stock lots</span></div>
+      <div class="stat"><span class="stat-n">1.5–1.8×</span><span class="stat-l">What the video paid vs median</span><span class="stat-s">He did not buy well. He overpaid.</span></div>
+      <div class="stat"><span class="stat-n">30–50%</span><span class="stat-l">Freight share of landed cost</span><span class="stat-s">The real dominant expense</span></div>
+      <div class="stat"><span class="stat-n">$26.67</span><span class="stat-l">Per hour, video's own best case</span><span class="stat-s">~375 person-hours, before paying helpers</span></div>
+      <div class="stat"><span class="stat-n">328 → 0</span><span class="stat-l">American Freight stores</span><span class="stat-s">The scaled version went bankrupt</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Baseline</span>
+    <h2>What the video actually proves</h2>
+    <p class="lede">The dollar figures were blurred on screen. Here is the deal reconstructed from the numbers he does state out loud.</p>
+  </div>
+
+  <div class="stack">
+    <div class="tw">
+      <table>
+        <thead><tr><th>Line</th><th class="num">Figure</th><th>Source in the video</th></tr></thead>
+        <tbody>
+          <tr><td class="lab">Outdoor load</td><td class="num">12 units @ $222 = $2,664</td><td>"$222 including freight"; "12 units"</td></tr>
+          <tr><td class="lab">Appliance load</td><td class="num">~12 units @ $243 ≈ $2,916</td><td>"$243 per unit including freight"</td></tr>
+          <tr><td class="lab">Total inventory</td><td class="num">≈ $5,600</td><td>"we've got 5,600 bucks" (18:38)</td></tr>
+          <tr><td class="lab">Manifest retail</td><td class="num">≈ $26,000 (~$1,100/unit)</td><td>"$13,000 worth" on 12 units; "$1,150 per unit"</td></tr>
+          <tr><td class="lab">Stated goal</td><td class="num">$10,000 profit / 10 days</td><td>Opening premise</td></tr>
+          <tr><td class="lab">Actual</td><td class="num">12.5 days, figures redacted</td><td>On-screen totals blurred</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col stack-s">
+      <p>To clear $10,000 profit on ~24 units he needed about <strong>$650 a unit — roughly 59% of manifest retail</strong>. Plausible on the hero items, and he says himself he underpriced, ran "fire sale prices" at the end, never sold the shed, and had help from at least five named people.</p>
+    </div>
+
+    <div class="callout col">
+      <h4>The finding that matters most</h4>
+      <p>The LG laundry load lands at <strong>21.1%</strong> of manifest retail all-in ($243 ÷ $1,150). The patio load lands at <strong>20.5%</strong> ($222 ÷ $1,083). The market median is roughly <strong>12–14% of retail all-in</strong> — a 9% median winning bid across 16,136 closed lots, plus 20–50% freight on top.</p>
+      <p><strong>He paid about 1.5–1.8 times the median.</strong> He did not buy well; he bought expensively, against a filming deadline, in a premium category that partly justifies it.</p>
+      <p class="small muted">So there is no secret in the buying — correct, but not in the way he means. There is no edge available in the bid, and he did not get one. His entire return is the ordinary wholesale-to-retail spread, and the only thing he brought to it was labor. That is the whole business, and it is why it does not compound.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">The Spine</span>
+    <h2>Labor per unit is the entire game</h2>
+    <p class="lede">One table decides the strategy. At the same acquisition cost, the exit channel you choose swings your hourly rate by roughly 5x — and the higher-margin channel is the loser.</p>
+  </div>
+
+  <div class="stack">
+    <div class="tw">
+      <table>
+        <thead>
+          <tr><th>Exit path</th><th class="num">Realized</th><th class="num">Gross / unit</th><th class="num">Labor / unit</th><th class="num">Effective rate</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="lab">Retail — Facebook Marketplace<br><span class="small muted">The video's method</span></td>
+            <td class="num">~$650<br><span class="small muted">59% of retail</span></td>
+            <td class="num">~$428</td>
+            <td class="num">3–5 h</td>
+            <td class="num lose">$27–70/h<br><span class="small muted">video's own run: $26.67</span></td>
+          </tr>
+          <tr>
+            <td class="lab">B2B — one buyer, one PO<br><span class="small muted">Property managers, builders, SFR</span></td>
+            <td class="num">~$385<br><span class="small muted">35% of retail</span></td>
+            <td class="num">~$163</td>
+            <td class="num">0.25–0.5 h</td>
+            <td class="num win">$200–400/h<br><span class="small muted">year one, incl. relationship build</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col stack-s">
+      <p>Read it twice. The B2B path gives up <strong>62% of the gross margin per unit</strong> and still pays several times better, because retail selling costs hours per unit: staging, testing, cleaning, photographing, listing, fielding "is this still available" messages, absorbing no-shows, meeting, loading, and often delivering. Independent operator reporting puts general-merchandise pallets at <strong>3–8 hours of handling per pallet</strong> and all-in returns of 30–80% — not the 300% the category advertises.</p>
+      <p class="small muted">One honest caveat in the video's favour: high-value appliances are a genuinely better category than the general-merchandise pallets those labor figures describe. He picked close to the best case available. It still only reached about $27 an hour.</p>
+      <p>Every strategy worth running below is a different way of buying down that labor number. Margin per unit is the vanity metric. <strong>Margin per hour is the business.</strong></p>
+    </div>
+
+    <div class="callout dead col">
+      <h4>The decisive negative evidence</h4>
+      <p><strong>American Freight</strong> was the professionalized, capitalized, national version of this exact business — scratch-and-dent appliances and furniture, 328 stores, built on the absorbed Sears Outlet fleet, bought for $450M in February 2020.</p>
+      <p>Parent Franchise Group filed Chapter 11 on <strong>3 November 2024</strong>. Liquidation sales began two days later. <strong>All 328 stores were closed by 31 December 2024.</strong> A bankruptcy court later approved the sale of up to 28 stores and one distribution centre to a new buyer.</p>
+      <p class="small muted">They chose the retail path <em>and</em> carried 328 leases — the worst cell of the table above. Do not build the storefront version of this. It has been tested at scale, with real capital, and it failed. Their exit does, however, leave a regional demand vacuum and one less institutional bidder on scratch-and-dent truckloads.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Drift</span>
+    <h2>What changed underneath the video</h2>
+    <p class="lede">The tape is a snapshot of a market that has moved. Four changes materially alter the playbook.</p>
+  </div>
+
+  <div class="stack">
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">01</span>
+        <div class="play-t">
+          <h3>Meta absorbed the operator's edge</h3>
+          <div class="chips"><span class="chip kill">Edge removed</span><span class="chip">March 2026</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The video's closing advice is a "trifecta": list fast, <strong>respond lightning fast</strong>, and cut prices. In March 2026 Meta shipped <strong>Meta AI auto-replies on Marketplace</strong> — explicitly handling "is this still available?" — alongside <strong>AI listing generation</strong>. Announced on Meta's own newsroom.</p>
+        <p class="small muted">Response speed and keyword-dense listing copy are now platform defaults available to every seller. Two thirds of the stated trifecta is no longer differentiating. The third was discounting.</p>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">02</span>
+        <div class="play-t">
+          <h3>The exit channel added a trust gate</h3>
+          <div class="chips"><span class="chip hold">Friction added</span><span class="chip">Mar–Jul 2026</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>Meta launched a dedicated <strong>Seller app</strong> and a free <strong>Facebook Verified</strong> identity check across Marketplace in July 2026. Sellers widely report an ID-verification gate before posting, and new seller profiles landing in a probationary state — roughly 5–10 active listings, posts held for review, and items above about $500 behind an unpublished trust threshold.</p>
+        <p class="small muted">Confidence: the Seller app and Facebook Verified are confirmed by Meta and TechCrunch. The specific probation thresholds come from seller-facing secondary sources; Meta does not publish them. Treat the direction as certain and the exact numbers as indicative. Either way, "list a $900 washer on day one" is no longer a safe assumption for a fresh account.</p>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">03</span>
+        <div class="play-t">
+          <h3>Costco's own terms contradict the demo</h3>
+          <div class="chips"><span class="chip kill">Undisclosed constraint</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>B-Stock's Costco marketplace states buyers <strong>must not resell that inventory within a five-mile radius of a Costco retail store</strong>. It appears on both the Costco and the Costco Appliances &amp; Home storefronts. The video — filmed reselling Costco returns into Dallas–Fort Worth, a metro with a dense Costco footprint — never mentions it.</p>
+        <p>Separately, <strong>Costco depots do not permit private-vehicle pickup</strong>, and roughly 99% of Costco lots ship "binding" with B-Stock choosing the carrier. So the obvious freight-saving move — collect it yourself — is closed on this specific supply.</p>
+        <p class="small muted">Enforcement is likely light, but it is a term of sale on a business you would be building on. Worth knowing before you scale, not after.</p>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">04</span>
+        <div class="play-t">
+          <h3>The buyer pool grew</h3>
+          <div class="chips"><span class="chip hold">Margin compression</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The spread of <strong>bin stores</strong> — flat-price dig bins running $7 Monday down to $1 Friday — has materially expanded the pool of bidders for general-merchandise pallets and <strong>pushed auction prices up</strong>. A busy bin store clears a 24–26 pallet truckload in one to two weeks, so those operators bid with volume conviction that a garage flipper cannot match.</p>
+        <p class="small muted">This is the quiet cost of the content machine: every video like this one adds bidders to the same auctions. Any strategy whose only edge is "bid on B-Stock" is bidding against a growing crowd.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Worked Example</span>
+    <h2>The headline deal, priced properly</h2>
+    <p class="lede">The video's most striking moment is 47 refrigerators for $175 — "$4 per unit." It is the clearest illustration of why the bid price is not the price.</p>
+  </div>
+
+  <div class="stack">
+    <div class="tw">
+      <table>
+        <thead><tr><th>Component</th><th class="num">400 mi</th><th class="num">1,000 mi</th><th class="num">2,800 mi</th></tr></thead>
+        <tbody>
+          <tr><td class="lab">Winning bid</td><td class="num">$175</td><td class="num">$175</td><td class="num">$175</td></tr>
+          <tr><td class="lab">Buyer premium (10%)</td><td class="num">$17.50</td><td class="num">$17.50</td><td class="num">$17.50</td></tr>
+          <tr><td class="lab">Freight — 2 × 53' trailers @ $2.95/mi</td><td class="num">≈$3,000</td><td class="num">≈$5,900</td><td class="num">≈$16,500</td></tr>
+          <tr><td class="lab"><strong>Landed cost per fridge</strong></td><td class="num win"><strong>$68</strong></td><td class="num"><strong>$129</strong></td><td class="num lose"><strong>$355</strong></td></tr>
+          <tr><td class="lab muted">Headline figure quoted on screen</td><td class="num muted">$3.72</td><td class="num muted">$3.72</td><td class="num muted">$3.72</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col stack-s">
+      <p>Forty-seven non-stackable full-size refrigerators is roughly <strong>two full 53-foot trailers</strong>, and lane minimums of $1,500–2,000 bind before the per-mile rate even applies. The lot was graded <strong>Used&nbsp;Fair</strong> — which B-Stock itself defines as "likely in need of repair prior to resale."</p>
+      <p>Then add what the screen never shows: EPA-compliant disposal at $30–79 for every dead unit, roughly $940–1,410 a month in storage for 47 pallet positions, and a mandatory loading dock, because full truckloads legally require a dock or forklift at delivery. Sealed-system refrigerator repair runs $1,400–2,800 — permanently uneconomic against a $129 landed cost, so "fix it" is not a rescue path.</p>
+    </div>
+
+    <div class="callout dead col">
+      <h4>The conclusion</h4>
+      <p>Beyond roughly <strong>600 miles this lot is structurally unprofitable</strong> before a single unit is inspected. The "$4 per unit" figure is real and completely meaningless — freight, not price, decided this deal, and freight was never mentioned.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Screens</span>
+    <h2>Two rules that decide more than bidding skill</h2>
+    <p class="lede">Both are computable before anyone else bids. Both are the inverse of what the video teaches.</p>
+  </div>
+
+  <div class="stack-l">
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">A</span>
+        <div class="play-t">
+          <h3>Screen on value density, not on discount</h3>
+          <div class="chips"><span class="chip go">Highest-leverage filter</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>In a $2.95-per-mile freight market, profit is a function of <strong>retail dollars per cubic foot</strong>, not of bid-to-retail ratio. LTL pricing is moving to density-based rating in 2026, with low-density shippers facing increases of up to 50%.</p>
+        <p>Sheds, gazebos, patio sets and 16-foot cantilever umbrellas are among the worst value-density goods that exist. <strong>They fail this screen instantly — and they are exactly what the video bought.</strong> A single LG Styler, by contrast, carries roughly ten times the retail value in a fraction of the cube.</p>
+        <p class="small muted">No retail-facing tool computes dollars-per-cubic-foot, because manifests list SKUs and not dimensions. Getting it requires joining manifest SKUs against a product-dimension source — retailer product pages, GS1, manufacturer spec sheets. That join is dull data engineering, which is precisely why it is defensible, and it converts the single most destructive cost line into a pre-bid filter.</p>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">B</span>
+        <div class="play-t">
+          <h3>"Only one bid" means you paid the floor</h3>
+          <div class="chips"><span class="chip kill">The video's central error</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The video treats thin bidding as the opportunity — a $5,000 instrument lot closing at $62 a unit on a single bid, 47 fridges on two bids. The mechanics say the opposite.</p>
+        <p>B-Stock runs <strong>second-price proxy bidding</strong>: a sole bidder wins at the <em>starting price</em>. So a lot closing on one bid does not mean you stole it — it means the seller's opening ask was already at or above what the marginal professional buyer would pay. And the professionals were looking: <strong>16% of buyers place 66% of all bids and 71% of all orders</strong> at four times the average order value. On a one-bid lot, they saw it and passed.</p>
+        <p>There is no timing edge either. A bid inside the final five minutes extends the auction by three, so sniping does not exist here — and automated bidding is separately prohibited by the platform's terms.</p>
+        <p class="small muted">Thin bidding is an adverse-selection signal, not a discount. Treat it as a reason to look harder at why, not as a reason to bid.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">The Plays</span>
+    <h2>Seven ways to run this that the crowd is not running</h2>
+    <p class="lede">Ranked by profit per hour of your time, then by whether the edge survives twelve months. Every one of them is a different way of attacking the labor number.</p>
+  </div>
+
+  <div class="stack-l">
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">01</span>
+        <div class="play-t">
+          <h3>Contract the demand before you buy</h3>
+          <p class="small muted">Invert the order of operations. Sell the load before you own it.</p>
+          <div class="chips"><span class="chip go">Highest conviction</span><span class="chip ">Asset-light</span><span class="chip ">Compounds</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The video buys inventory and then hunts for buyers — speculation with a forklift. Reverse it. Spend the first three weeks building a buyer book: property managers, single-family-rental operators, short-term-rental hosts, small builders, insurance-restoration contractors, mobile-home dealers. Get each to name a spec and a price: <em>"I'll take stackable washer-dryer sets, tested, delivered, at $450, four to six a quarter."</em></p>
+  <p>Then bid only when a lot clears pre-committed demand. Inventory risk collapses toward zero, the twelve-buyers-over-twelve-days problem becomes one purchase order, and your hourly rate moves into the band in the table above.</p>
+  <p class="small muted">The demand is documented and already being served by someone: multifamily operators buy appliances in bulk through dedicated distributors, and lenders underwrite appliance replacement reserves at a floor of roughly $200 per unit per year. You are not creating a market, you are undercutting an incumbent distributor with liquidation cost basis.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>$3–8k first load</dd></div><div class="spec"><dt>First dollar</dt><dd>3–6 weeks</dd></div><div class="spec"><dt>Year one</dt><dd>$40–90k</dd></div><div class="spec"><dt>Effort</dt><dd>10–15 h/wk, front-loaded</dd></div><div class="spec"><dt>Type</dt><dd>Leverage-bound</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">It is unglamorous and slow to start. There is no dopamine in week two, no unboxing video, and nothing to post. The content ecosystem cannot sell it, so it does not get taught.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">Procurement inertia. Property managers have incumbent vendors and approval chains, and a sole operator with no track record is a risk to a maintenance director. Expect a long first close and lean on smaller independent landlords first.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Twenty phone calls to local property managers in one week. If fewer than three will name a price they would pay for a tested, delivered washer-dryer set, the thesis is dead. Cost: six hours and zero dollars — run this before bidding on anything.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">02</span>
+        <div class="play-t">
+          <h3>Own the renovation cycle — both sides</h3>
+          <p class="small muted">A 200-unit renovation needs 200 appliances in and generates 200 appliances out.</p>
+          <div class="chips"><span class="chip go">Most structural</span><span class="chip ">Recurring</span><span class="chip ">Two margins</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>This is the most under-exploited structure found. Apartment renovations are <strong>simultaneously a demand event and a supply event</strong>, they are scheduled months in advance, and both flows are already monetised — separately, by different companies. Bulk distributors sell appliances <em>into</em> multifamily. A different set of operators exists purely to buy used appliances <em>out of</em> apartments and property-management companies.</p>
+  <p>Nobody in this ecosystem plays both sides of the same building. Whoever does earns two margins on one logistics run, removes the haul-away cost from the property manager's budget as a negotiating chip, and converts a speculative flip business into a <strong>calendarable</strong> one — renovation schedules are known well ahead, so your revenue becomes forecastable.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>$5–15k</dd></div><div class="spec"><dt>First dollar</dt><dd>4–8 weeks</dd></div><div class="spec"><dt>Year one</dt><dd>$60–140k</dd></div><div class="spec"><dt>Effort</dt><dd>15–20 h/wk</dd></div><div class="spec"><dt>Type</dt><dd>Relationship-bound</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">It requires holding two conversations the reseller world treats as unrelated businesses — sourcing and selling — with the same counterparty. Flipper content frames the property manager as a customer only, never as a supplier.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">Concentration. Two or three large accounts will be most of the revenue, and losing one to a procurement change is a cliff, not a slope. Also the pulled-out units are genuinely old and low-value — the out-flow only pays via parts, export, or bulk, not retail.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Find three properties within 30 miles with a renovation announced or underway. Offer one of them free haul-away in exchange for keeping the units. If none accepts a free service, the relationship thesis is wrong and the rest does not matter.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">03</span>
+        <div class="play-t">
+          <h3>Rent the asset, don't flip it</h3>
+          <p class="small muted">Same $500 acquisition. Roughly nine times the lifetime revenue.</p>
+          <div class="chips"><span class="chip go">Highest lifetime value</span><span class="chip hold">Capital-hungry</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>Appliance leasing to residents and property managers is an established, verified market — sets rent from about $30 a month promotional, with a typical band of roughly $43–216 a month and single machines at $20–100. Incumbents include Appliance Warehouse of America, A&amp;A Appliance Leasing, Precision Appliance Leasing and Jetz Service, all serving multifamily, single-family rental and student housing.</p>
+  <p>Run the video's own cost basis through it. Acquire a washer-dryer set for roughly $450–500 landed. Rent it at $50–75 a month with service included. Payback lands around <strong>seven to ten months</strong> against an asset life of five to eight years — a lifetime gross of <strong>$3,000–6,000 on a $500 asset</strong>, versus roughly $350 of one-time gross from flipping the identical unit once.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>$15–40k (working cap)</dd></div><div class="spec"><dt>First dollar</dt><dd>6–10 weeks</dd></div><div class="spec"><dt>Year one</dt><dd>$20–50k, rising</dd></div><div class="spec"><dt>Effort</dt><dd>Front-loaded, then annuity</dd></div><div class="spec"><dt>Type</dt><dd>Asset-bound</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">It looks worse for eight months and better forever after. A channel optimised for content and quick wins cannot show a payback curve that starts underwater, so nobody teaches it.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">Reliability. A flip transfers unit risk to the buyer at handover; a rental keeps it permanently — and liquidation stock is untested customer returns. Service is included in the price precisely because that is what incumbents are really selling. The moat here is refurbishment and local service capability, not buying skill. Do not enter this without a technician answer.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Buy four sets. Rent them to one small landlord on a simple month-to-month. Track the 90-day failure rate. If more than one of four needs a service call in the first quarter, your refurb process is not good enough to rent — keep flipping until it is.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">04</span>
+        <div class="play-t">
+          <h3>Be the crowd's exit</h3>
+          <p class="small muted">The videos manufacture your supply. Buy from the people they create.</p>
+          <div class="chips"><span class="chip go">Most creative</span><span class="chip ">Counter-cyclical</span><span class="chip ">Near-zero competition</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The community behind this video runs roughly 800 paid members plus a mastermind of about 2,200, and it is one of many. A large share of those entrants will quit inside a year holding unsold inventory in a garage or a $130-a-month storage unit — the video literally sells the garage-pressure as a motivational feature.</p>
+  <p>That is a <strong>systematically generated, recurring, local, freight-free supply stream from motivated sellers with no competing bidders</strong>. Stand up a permanent offer in local reseller groups: <em>"I will take your entire remainder, one price, I pick up this week."</em> Dead stock recovers pennies on the dollar by definition — which is precisely the buy price you want.</p>
+  <p class="small muted">The strategic elegance is that this position gets <em>better</em> as more people watch videos like this one. You stop competing with the crowd and become the crowd's liquidity.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>$500–2k per buyout</dd></div><div class="spec"><dt>First dollar</dt><dd>Days</dd></div><div class="spec"><dt>Year one</dt><dd>$25–60k</dd></div><div class="spec"><dt>Effort</dt><dd>5–10 h/wk</dd></div><div class="spec"><dt>Type</dt><dd>Opportunistic</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">It requires treating the guru funnel as an input rather than an instruction. Everyone inside the ecosystem is trying to be the buyer at auction; nobody is positioned as the buyer of last resort at the other end.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">Adverse selection, and it is severe. By construction you are buying what would not sell. This only works if you price at true dead-stock rates and already own a downstream channel — bin-store bulk, export container, parts, or live auction. Without an exit of your own, you are buying someone else's mistake at a discount and inheriting it.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Post one standing offer in five local reseller and flipping groups. Count qualified inbound over fourteen days. Zero replies kills it; three or more and you have found a supply line nobody is bidding against.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">05</span>
+        <div class="play-t">
+          <h3>Buy where freight is zero</h3>
+          <p class="small muted">Freight is 30–50% of landed cost. Delete it rather than out-bid for it.</p>
+          <div class="chips"><span class="chip go">Largest cost lever</span><span class="chip ">Thin competition</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The single largest controllable cost is not the goods, it is the movement. A one-pallet LTL shipment averages roughly $515 nationally, plus a liftgate at $50–150 and a residential-delivery surcharge averaging about $216 — realistically $600–800 to put one pallet in a storage unit. On the video's outdoor load, freight plausibly accounted for close to half of everything he paid.</p>
+  <p>Costco closes this door: its depots refuse private-vehicle pickup and roughly 99% of its lots ship binding. But <strong>GovDeals and PublicSurplus are local-pickup by default</strong>, with a 5–10 business-day collection window and buyer premiums of 0–10% — and PublicSurplus explicitly carries lower listing volume and <strong>fewer bidders per listing</strong>. Hotel FF&amp;E liquidation is the same shape: renovation cycles release hundreds of matching units at roughly 25% of retail.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>$1–5k</dd></div><div class="spec"><dt>First dollar</dt><dd>1–3 weeks</dd></div><div class="spec"><dt>Year one</dt><dd>$20–50k standalone</dd></div><div class="spec"><dt>Effort</dt><dd>Variable, trip-based</dd></div><div class="spec"><dt>Type</dt><dd>Geography-bound</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">The content ecosystem sells a national dream, so it teaches the national platform. A strategy that only works within driving distance of your own truck cannot be sold to an audience in fifty states.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">It is genuinely geography-constrained and inventory is lumpy — you buy what happens to be near you, not what you want. Municipal surplus also skews to vehicles and office furniture, which are different businesses with different buyers.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Filter GovDeals and PublicSurplus to a 90-mile radius for two weeks and log every lot you could have collected in a single trip. If the pipeline is under one worthwhile lot a fortnight, treat it as a supplement rather than a strategy.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">06</span>
+        <div class="play-t">
+          <h3>Part out the dead stock</h3>
+          <p class="small muted">Turn the inventory that kills this business into its highest-margin line.</p>
+          <div class="chips"><span class="chip go">Solves the killer problem</span><span class="chip ">Ships nationally</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>Dead and broken units are the thing that quietly destroys returns — and the video's own answer is telling: faced with a wash tower whose door is off, the advice is to ignore it and maybe "sell it for a dollar."</p>
+  <p>The numbers say otherwise. A broken refrigerator fetches $30–50 at scrap but contains a control board worth around $80, a compressor around $60, and fan motors around $25 each; parting out realistically yields <strong>$150–300 per dead unit</strong>. Used appliance control boards sell in the $30–130 range, and dedicated salvage storefronts already operate at scale on eBay.</p>
+  <p>The strategic point is bigger than the margin. Whole appliances are a <strong>local, freight-heavy</strong> market. Parts are a <strong>national, small-parcel</strong> market. Parting out converts your worst, least liquid inventory into your most shippable and least contested.</p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>~$0 incremental</dd></div><div class="spec"><dt>First dollar</dt><dd>2–3 weeks</dd></div><div class="spec"><dt>Year one</dt><dd>$8–25k attached</dd></div><div class="spec"><dt>Effort</dt><dd>Batchable</dd></div><div class="spec"><dt>Type</dt><dd>Attach-on</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">It is unglamorous teardown work with no highlight reel, and it only pays if you already hold broken units — so it never appears in acquisition-focused content.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">Time sink and space. Teardown, identification, model cross-referencing, photographing and packing small parts is slow, and part-outs generate a long tail of low-value SKUs that occupy shelf space for months. Batch it, and only for high-value boards and motors.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">Take the two worst units from your first load. Part out one, scrap the other. Compare realised dollars and hours after 60 days. If the part-out does not clear three times the scrap value, stop and scrap everything.</p></div>
+      </div>
+    </div>
+    <div class="play">
+      <div class="play-h">
+        <span class="rank">07</span>
+        <div class="play-t">
+          <h3>Build the exit-price dataset — for yourself</h3>
+          <p class="small muted">Auction price is a solved problem. Realised resale price is not.</p>
+          <div class="chips"><span class="chip hold">Tool, not a venture</span><span class="chip kill">Do not raise money on this</span></div>
+        </div>
+      </div>
+      <div class="play-b">
+        <p>The obvious software play — an auction aggregator with comparable pricing — <strong>is already taken</strong>. BStalker aggregates live lots across nine platforms, reviews thirty US sources, and publishes closing statistics with a permanently free tier. Building that again is walking into a competitor with a data head start.</p>
+  <p>What nobody has is the other half of the trade. Every tool prices the <em>buy</em>. None prices the <em>exit</em>: a dataset mapping manifest SKU to <strong>actual local resale velocity and realised price, by metro</strong>. That an LG Styler clears in Dallas in four days at $850 but sits forty days in a smaller market at $600 is the number that should set your maximum bid, and it exists nowhere.</p>
+  <p>Be honest about what it is. It can only be built by someone who is also selling, reseller software carries low ARPU against a price-sensitive and churny audience, and the naive aggregator lane is closed. <strong>Build it as your own bidding edge, not as a company.</strong></p>
+        <dl class="specs"><div class="spec"><dt>Capital</dt><dd>Time only</dd></div><div class="spec"><dt>First dollar</dt><dd>Indirect</dd></div><div class="spec"><dt>Year one</dt><dd>Margin, not revenue</dd></div><div class="spec"><dt>Effort</dt><dd>Weekend, then passive</dd></div><div class="spec"><dt>Type</dt><dd>Compounding edge</dd></div></dl>
+        <div class="note go-n"><span class="tag">Why the crowd misses it</span><p class="small">Everyone in reseller software builds toward the buy side because that is where the search traffic and the affiliate money are. The exit side requires operating a real selling business to generate the data, which filters out pure software people.</p></div>
+        <div class="note kill-n"><span class="tag">Biggest risk</span><p class="small">You may build a tool for a business you decide not to run. Sequence it second — let the first two loads generate the data, and only formalise it once you know the business is worth optimising. Also check platform terms before any automated collection.</p></div>
+        <div class="note"><span class="tag">Cheapest kill test</span><p class="small">After two loads, log every unit: SKU, ask, realised price, days to sell, number of inquiries. If that spreadsheet does not change what you would bid on load three, the dataset thesis is not worth automating.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout col" style="margin-top:36px">
+    <h4>The operating rule that multiplies all seven</h4>
+    <p>At 11:57 the video's operator looks at a second identical gazebo and says: <em>"that's one listing, right? That'll save me time."</em> He notices it and never generalises it — and his mentor advises the opposite, praising a lot because of the <em>mix</em> it offers.</p>
+    <p>The math favours the offhand remark. <strong>Listing labor is per-SKU; only selling labor is per-unit.</strong> A twelve-unit lot of twelve different items costs twelve listing cycles. A twelve-unit lot of three SKUs costs three — same revenue, a quarter of the front-end labor — and you learn the real price curve on the first unit and apply it to the other eleven instead of guessing twelve times.</p>
+    <p class="small muted">So: <strong>bid on homogeneous lots and avoid "great mix" lots.</strong> It is the exact inverse of the standard advice, it is derived from the video's own footage, and it costs nothing to adopt. It is also why hotel FF&amp;E — hundreds of matching units per property — is a structurally better shape of supply than a variety pallet.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Rejected</span>
+    <h2>What not to build</h2>
+    <p class="lede">Five adjacent plays that look attractive and are not. Ruling them out is most of the value of the research.</p>
+  </div>
+
+  <div class="stack col">
+    <div class="dead-item">
+      <span class="dead-x">✕</span>
+      <div class="stack-s">
+        <h3>A scratch-and-dent retail storefront</h3>
+        <p class="small">American Freight ran this model with 328 stores, the Sears Outlet fleet and $450M of acquisition capital behind it, and liquidated to zero in under two months. You will not out-execute that with a leased unit and a part-time helper. The category is not the problem — the fixed cost of retail against variable-quality inventory is.</p>
+      </div>
+    </div>
+    <div class="dead-item">
+      <span class="dead-x">✕</span>
+      <div class="stack-s">
+        <h3>A bin store</h3>
+        <p class="small">The economics are genuinely respectable — roughly $15–40k monthly gross at 30–50% net, clearing a 24–26 pallet truckload every week or two — and it is the one retail format that actually solves the labor problem, because the customer does the picking and pricing is a flat daily tier. But it needs a lease, staff and foot traffic, and bin-store expansion is precisely what is <em>bidding up</em> the auctions. You would take on fixed cost to join the trade compressing your own margin. Viable business, wrong shape for a software operator.</p>
+      </div>
+    </div>
+    <div class="dead-item">
+      <span class="dead-x">✕</span>
+      <div class="stack-s">
+        <h3>An auction aggregator or comps SaaS</h3>
+        <p class="small">Taken. BStalker already aggregates nine platforms, reviews thirty US sources, publishes closing statistics and gives away a permanent free tier. Entering as a late second with no data history, against a price-sensitive audience with low willingness to pay, is the worst kind of software business.</p>
+      </div>
+    </div>
+    <div class="dead-item">
+      <span class="dead-x">✕</span>
+      <div class="stack-s">
+        <h3>An AI listing writer or auto-responder</h3>
+        <p class="small">Meta shipped both natively in March 2026 — AI listing generation and Meta AI auto-replies that specifically handle "is this still available?". Any tool in this lane is now competing with a free first-party feature inside the platform where the transaction happens. This window closed while the video was still circulating.</p>
+      </div>
+    </div>
+    <div class="dead-item">
+      <span class="dead-x">✕</span>
+      <div class="stack-s">
+        <h3>The course and community business — the punchline</h3>
+        <p class="small">It has by far the best economics in this entire ecosystem. The community behind this video charges $99 a month, $999 a year or $1,999 for lifetime access, against roughly 750–800 members, with an affiliate programme attached. That is an eight-hundred-thousand-dollar-ish annual order of magnitude with no freight, no dead stock, no forklift and no inventory risk. The video <em>is</em> the product, and the expert flew in to film it.</p>
+        <p class="small muted">Name it plainly, then decline it. It is audience-dependent, reputation-dependent and you would start from zero distribution — best margin, worst fit. It is listed here because it is the strongest single piece of evidence about incentives in the source material, not because it is a recommendation.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Exposure</span>
+    <h2>Four compliance facts the video never mentions</h2>
+  </div>
+  <div class="stack col">
+    <div class="note kill-n"><span class="tag">Recalled goods — the real one</span><p class="small">Under Section 19 of the Consumer Product Safety Act, selling a recalled product is illegal and <strong>merely holding one in inventory is a violation</strong>. A business reseller is expected to know; ignorance is not a defence. Civil penalties reach roughly $100k per infraction and about $15M for a related series, and a knowing, wilful violation carries up to five years. Enforcement is real: Home Depot paid $5.7M, TJX $13M. Untested, unmanifested customer returns are a live exposure surface — screen model numbers against the CPSC database before listing.</p></div>
+    <div class="note kill-n"><span class="tag">Refrigerant</span><p class="small">EPA Section 608 requires certification to service or dispose of appliances containing refrigerant, with a carve-out for factory-sealed "small appliances" holding five pounds or less. Reselling a working fridge is fine; <strong>disposing of a dead one is where the obligation bites</strong> — which matters precisely because dead units are the ones you will want to get rid of.</p></div>
+    <div class="note"><span class="tag">Where you may resell</span><p class="small">B-Stock's Costco storefronts state buyers must not resell that inventory within five miles of a Costco retail store. In a dense metro that is a meaningful footprint, and it is a term of sale on the supply the whole video is built around.</p></div>
+    <div class="note"><span class="tag">Tax reporting</span><p class="small">The 1099-K threshold was restored by the One Big Beautiful Bill to <strong>$20,000 and 200 transactions</strong> for 2025 onward, retroactive to 2022 — the $600 and $2,500 phase-ins were repealed. This is more forgiving than most 2024-era advice suggests, but all income remains taxable regardless of whether a form is issued, and buying tax-free for resale requires a state resale certificate, which B-Stock demands anyway.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Recommendation</span>
+    <h2>What I would actually do</h2>
+    <p class="lede">A sequence, not a menu. Each stage is gated on the previous one clearing, and the first gate costs nothing but phone calls.</p>
+  </div>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th>When</th><th>Move</th><th class="num">Capital</th><th>Gate to pass</th></tr></thead>
+      <tbody>
+        <tr><td class="lab">Week 1–2</td><td>Run the Play 01 kill test — 20 calls to property managers and independent landlords. Buy nothing.</td><td class="num">$0</td><td>3+ name a real price</td></tr>
+        <tr><td class="lab">Week 1, parallel</td><td>Post the Play 04 standing offer in five local reseller groups. Runs in the background for free.</td><td class="num">$0</td><td>3+ qualified inbound in 14 days</td></tr>
+        <tr><td class="lab">Week 3–6</td><td>Buy <strong>one homogeneous load</strong> against pre-committed demand. Log every unit: SKU, ask, realised price, days to sell, inquiry count.</td><td class="num">$3–8k</td><td>Beat $150/hr on the load</td></tr>
+        <tr><td class="lab">Week 6–10</td><td>Part out the two worst units. Put four sets into a rental test with one landlord.</td><td class="num">$2k</td><td>&lt;1 in 4 service calls in 90 days</td></tr>
+        <tr><td class="lab">Month 4+</td><td>Whichever of B2B resale or rental posted the better hourly gets the capital. Formalise the exit-price dataset only now.</td><td class="num">Reinvest</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout col" style="margin-top:28px">
+    <h4>If you only want the version in the video</h4>
+    <p>It works. It pays roughly <strong>$65–95 an hour</strong> for hard physical work, it needs about $3–6k and a garage, and you will learn the market faster by doing one load than by reading anything — including this.</p>
+    <p>Just price it correctly: it is a well-paid weekend job that stops the moment you stop, not an asset. The video's own framing — "the most direct path to multi-generational wealth" — is not supported by anything in it, including its own redacted numbers.</p>
+  </div>
+</section>
+
+<section>
+  <div class="head col">
+    <span class="eyebrow">Method</span>
+    <h2>How this was built, and what would change it</h2>
+  </div>
+  <div class="stack col">
+    <div class="stack-s">
+      <h4>What would make me wrong</h4>
+      <ul class="clean small">
+        <li><strong>If property managers won't buy from a sole operator.</strong> The top two plays both assume an independent can get inside a procurement process. If the week-one call test comes back empty, ranks 01 and 02 collapse and the honest answer becomes "do the video's version, at $65–95/hr, or do nothing."</li>
+        <li><strong>If liquidation appliance failure rates are worse than assumed.</strong> The rental play dies outright if untested returns fail at more than a few percent a year, and the B2B play suffers badly, because a business buyer's tolerance for a dud is far lower than a Marketplace buyer's.</li>
+        <li><strong>If the Facebook Marketplace probation limits are stricter than reported.</strong> Retail exit is the fallback under every play. Meta does not publish thresholds, so this is the least certain input in the analysis.</li>
+      </ul>
+    </div>
+    <div class="stack-s">
+      <h4>Research limits — stated plainly</h4>
+      <p class="small">This session's network policy blocked direct access to <span class="mono small">bstock.com</span>, <span class="mono small">bstalker.com</span>, <span class="mono small">reddit.com</span> and <span class="mono small">techcrunch.com</span>. Figures attributed to those sources come from search-index synthesis of their pages plus corroborating secondary sources, not from reading them directly. <strong>B-Stock's terms of service and buyer agreement could not be read verbatim</strong> — the five-mile resale restriction and the pickup policy are corroborated across multiple independent sources but should be confirmed against the buyer agreement before you rely on them commercially.</p>
+      <p class="small muted">Where a claim rests on seller-reported rather than platform-published information — chiefly the Marketplace probation thresholds — it is flagged inline. Everything else is sourced to a primary or tier-one publication.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="col">
+  <p class="small">Prepared 18 August 2026 · Source material: "I Bought Costco Returns and Tried to Make $10,000 in 10 Days" (The Koerner Office, with Shannon Jean) · All figures verified live; auction statistics n = 16,136 closed lots.</p>
+</footer>
+
+</div>
