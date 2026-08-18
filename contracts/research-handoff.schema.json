@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://terryturner.ai/schemas/research-handoff.v1.json",
+  "title": "Research Handoff v1",
+  "description": "The shape a deep-research run must emit so Claude Code can execute from it deterministically instead of re-reading prose.",
+  "type": "object",
+  "required": ["meta", "verdict", "findings", "plan", "open_questions", "rejected", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["question", "researched_at", "model"],
+      "additionalProperties": false,
+      "properties": {
+        "question": { "type": "string", "description": "The question as researched, restated. If it drifted from what was asked, say so here." },
+        "researched_at": { "type": "string", "format": "date", "description": "Date the research ran. Claude uses this to judge staleness." },
+        "model": { "type": "string", "description": "Model and mode, e.g. 'gpt-5.6-sol / ultra'." },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low"], "description": "Overall confidence in the recommendation." }
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "maxLength": 600,
+      "description": "The answer in under 600 characters. A recommendation, not a summary of the landscape. If the honest answer is 'do nothing', say that."
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["claim", "confidence", "implication", "source_ids"],
+        "additionalProperties": false,
+        "properties": {
+          "claim": { "type": "string", "description": "One verifiable assertion. Not a topic, not a paragraph." },
+          "confidence": { "type": "string", "enum": ["verified", "likely", "uncertain"], "description": "'verified' requires a primary source in source_ids." },
+          "implication": { "type": "string", "description": "What changes because of this. A finding with no implication does not belong in the handoff." },
+          "source_ids": { "type": "array", "items": { "type": "string" }, "description": "IDs from the sources array. Empty means unsourced — Claude will treat the claim as a hypothesis to verify." },
+          "contradicts": { "type": "string", "description": "Any prior belief, common assumption, or earlier finding this overturns." }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "description": "Genuine forks where a human should choose. Omit anything with an obvious answer.",
+      "items": {
+        "type": "object",
+        "required": ["question", "options", "recommendation", "because"],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string" },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["label", "cost", "benefit"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "cost": { "type": "string", "description": "What it costs: money, time, lock-in, complexity." },
+                "benefit": { "type": "string" },
+                "reversible": { "type": "boolean", "description": "Can this be undone cheaply? Drives how much deliberation it deserves." }
+              }
+            }
+          },
+          "recommendation": { "type": "string", "description": "Pick one. 'It depends' is not a recommendation." },
+          "because": { "type": "string", "description": "The single reason that decides it — the tradeoff that actually dominates." }
+        }
+      }
+    },
+    "plan": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered, executable tasks. Each must be checkable — Claude Code runs these directly.",
+      "items": {
+        "type": "object",
+        "required": ["id", "task", "acceptance"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^T[0-9]+$", "description": "T1, T2, ..." },
+          "task": { "type": "string", "description": "Imperative and specific. 'Add a unique index on deals(owner_id, slug)' — not 'improve the schema'." },
+          "acceptance": { "type": "string", "description": "The observable condition that proves it is done. A command that exits 0, a rendered result, a passing test." },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Best-guess paths. Claude verifies before trusting them." },
+          "depends_on": { "type": "array", "items": { "type": "string", "pattern": "^T[0-9]+$" } },
+          "risk": { "type": "string", "enum": ["low", "medium", "high"], "description": "high = irreversible, touches money/prod data, or is in Terry's decision column." }
+        }
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "description": "What research could NOT settle. Be honest here — a confident handoff with hidden gaps is worse than an uncertain one.",
+      "items": {
+        "type": "object",
+        "required": ["question", "blocks", "how_to_resolve"],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string" },
+          "blocks": { "type": "array", "items": { "type": "string" }, "description": "Task IDs that cannot safely start until this is answered." },
+          "how_to_resolve": { "type": "string", "description": "The concrete next step: who to ask, what to measure, which doc to read." }
+        }
+      }
+    },
+    "rejected": {
+      "type": "array",
+      "description": "Approaches explored and discarded, with reasons. This is the most valuable section: it stops the executing agent from re-proposing dead ends you already paid to rule out.",
+      "items": {
+        "type": "object",
+        "required": ["approach", "why_rejected"],
+        "additionalProperties": false,
+        "properties": {
+          "approach": { "type": "string" },
+          "why_rejected": { "type": "string" },
+          "revisit_if": { "type": "string", "description": "The condition that would make this viable again." }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "url", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "Short handle referenced by findings, e.g. 'openai-pricing'." },
+          "url": { "type": "string" },
+          "kind": { "type": "string", "enum": ["primary", "secondary", "inference"], "description": "primary = vendor docs, source code, filings. inference = the model's own reasoning, not a citation." },
+          "accessed": { "type": "string", "format": "date" },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

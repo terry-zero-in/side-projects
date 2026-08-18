@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://terryturner.ai/schemas/findings.v1.json",
+  "title": "Review Findings v1",
+  "description": "Structured output for a second-opinion review run. Used with: gpt -s contracts/findings.schema.json",
+  "type": "object",
+  "required": ["findings", "verdict"],
+  "additionalProperties": false,
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["ship", "fix-first", "rethink"],
+      "description": "ship = nothing blocking. fix-first = blocking defects listed. rethink = the approach itself is wrong."
+    },
+    "summary": { "type": "string", "maxLength": 400, "description": "One paragraph. Omit if the findings speak for themselves." },
+    "findings": {
+      "type": "array",
+      "description": "Empty array is a valid and respected answer. Do not manufacture findings to seem useful.",
+      "items": {
+        "type": "object",
+        "required": ["severity", "claim", "evidence", "confidence"],
+        "additionalProperties": false,
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocking", "significant", "minor", "nit"] },
+          "claim": { "type": "string", "description": "The defect in one sentence." },
+          "evidence": { "type": "string", "description": "file:line, or the quoted code/text that demonstrates it. A claim with no evidence will be discarded." },
+          "failure_mode": { "type": "string", "description": "Concrete inputs or state that produce the wrong behavior. Required for anything marked blocking." },
+          "fix": { "type": "string", "description": "The smallest change that resolves it." },
+          "confidence": { "type": "string", "enum": ["certain", "probable", "speculative"] }
+        }
+      }
+    },
+    "disagreements": {
+      "type": "array",
+      "description": "Where you think the existing approach is defensible but you would have chosen differently. Judgment, not defect.",
+      "items": {
+        "type": "object",
+        "required": ["topic", "your_position", "steelman_theirs"],
+        "additionalProperties": false,
+        "properties": {
+          "topic": { "type": "string" },
+          "your_position": { "type": "string" },
+          "steelman_theirs": { "type": "string", "description": "The strongest case FOR the current approach. If you cannot make one, this is a defect, not a disagreement." }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# ai-doctor — verify the cross-agent setup on THIS machine.
+#
+# bin/gpt is written against documented codex flags. Codex ships fast and flags
+# drift, so this checks the real binary instead of trusting the docs.
+
+set -uo pipefail
+
+pass=0; fail=0; warn=0
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; pass=$((pass+1)); }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; fail=$((fail+1)); }
+note() { printf '  \033[33m!\033[0m %s\n' "$*"; warn=$((warn+1)); }
+
+echo
+echo "Cross-agent setup check"
+echo "───────────────────────"
+
+echo
+echo "Claude Code (primary)"
+command -v claude >/dev/null 2>&1 && ok "claude on PATH ($(claude --version 2>/dev/null | head -1))" \
+                                  || note "claude not on PATH (fine if you drive it from an app)"
+[[ -e CLAUDE.md ]] && [[ "$(readlink CLAUDE.md 2>/dev/null)" == "AGENTS.md" ]] \
+  && ok "CLAUDE.md → AGENTS.md (single source of truth)" \
+  || note "CLAUDE.md is not a symlink to AGENTS.md — the two contracts can drift"
+
+echo
+echo "Codex CLI (second opinion)"
+if command -v codex >/dev/null 2>&1; then
+  ok "codex on PATH ($(codex --version 2>/dev/null | head -1))"
+
+  help="$(codex exec --help 2>&1 || true)"
+  for flag in --model --sandbox --output-schema --json --cd; do
+    grep -q -- "$flag" <<<"$help" \
+      && ok "codex exec supports $flag" \
+      || bad "codex exec is missing $flag — edit bin/gpt (see 'codex exec --help')"
+  done
+
+  # Auth: subscription sign-in vs metered API key.
+  if codex login status >/dev/null 2>&1; then
+    status="$(codex login status 2>&1 | head -3)"
+    ok "signed in — ${status//$'\n'/ }"
+    grep -qi 'api key' <<<"$status" \
+      && note "using an API KEY — this bills per token. 'codex login' uses your ChatGPT plan instead."
+  else
+    bad "not signed in. Run: codex login   (choose 'Sign in with ChatGPT' to use your Pro plan)"
+  fi
+else
+  bad "codex not found. Install: npm i -g @openai/codex && codex login"
+fi
+
+echo
+echo "Grok Build (optional third lens)"
+command -v grok >/dev/null 2>&1 && ok "grok on PATH" \
+                                || note "not installed — optional, see README for whether it's worth it"
+
+echo
+echo "Contracts"
+for f in AGENTS.md contracts/findings.schema.json contracts/research-handoff.schema.json contracts/deep-research-preamble.md; do
+  [[ -f "$f" ]] && ok "$f" || bad "missing $f"
+done
+command -v jq >/dev/null 2>&1 && ok "jq (needed to parse structured replies)" || bad "jq not installed"
+
+for f in contracts/*.schema.json; do
+  [[ -f "$f" ]] || continue
+  jq -e . "$f" >/dev/null 2>&1 && ok "$(basename "$f") is valid JSON" || bad "$(basename "$f") is malformed"
+done
+
+echo
+printf '───────────────────────\n%d passed, %d failed, %d notes\n\n' "$pass" "$fail" "$warn"
+(( fail == 0 )) || exit 1

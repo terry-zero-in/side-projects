@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# gpt — one-shot GPT-5.6 Sol second opinion, callable from inside Claude Code.
+#
+# Billed to your ChatGPT Pro subscription via `codex` ChatGPT sign-in, NOT the
+# metered OpenAI API. No API key required, no per-token charge until your plan
+# allowance is exhausted.
+#
+# Read-only by design: GPT never touches the working tree. It reads, it reports,
+# Claude decides.
+#
+#   gpt "Is this schema going to bite me at 10M rows?"
+#   gpt -e xhigh -f src/underwrite.ts "Find the arithmetic error. There is one."
+#   gpt -s contracts/findings.schema.json "Review the diff on this branch"
+#   git diff | gpt "Review this diff for correctness bugs only"
+
+set -euo pipefail
+
+MODEL="${GPT_MODEL:-gpt-5.6-sol}"
+EFFORT="${GPT_EFFORT:-high}"
+SCHEMA=""
+FILES=()
+RAW=0
+
+die() { printf 'gpt: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+  cat <<'USAGE'
+
+Options:
+  -m MODEL    model             (default: gpt-5.6-sol, or $GPT_MODEL)
+  -e EFFORT   reasoning effort  (minimal|low|medium|high|xhigh; default: high)
+  -f FILE     attach a file as context (repeatable)
+  -s SCHEMA   JSON Schema file; constrains the reply to valid JSON
+  -r          raw JSONL event stream instead of the final message
+  -h          this help
+USAGE
+}
+
+while getopts ':m:e:f:s:rh' opt; do
+  case "$opt" in
+    m) MODEL="$OPTARG" ;;
+    e) EFFORT="$OPTARG" ;;
+    f) [[ -f "$OPTARG" ]] || die "no such file: $OPTARG"; FILES+=("$OPTARG") ;;
+    s) [[ -f "$OPTARG" ]] || die "no such schema: $OPTARG"; SCHEMA="$OPTARG" ;;
+    r) RAW=1 ;;
+    h) usage; exit 0 ;;
+    :) die "-$OPTARG needs an argument" ;;
+    \?) die "unknown option -$OPTARG (try -h)" ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+command -v codex >/dev/null 2>&1 \
+  || die "codex CLI not found. Install: npm i -g @openai/codex && codex login"
+
+PROMPT="${*:-}"
+# Accept piped stdin as the body of the prompt (git diff | gpt "review this").
+if [[ ! -t 0 ]]; then
+  STDIN="$(cat)"
+  [[ -n "$STDIN" ]] && PROMPT="${PROMPT}
+
+--- piped input ---
+${STDIN}"
+fi
+[[ -n "${PROMPT// }" ]] || { usage >&2; die "empty prompt"; }
+
+for f in "${FILES[@]+"${FILES[@]}"}"; do
+  PROMPT="${PROMPT}
+
+--- ${f} ---
+$(cat "$f")"
+done
+
+# Read-only, non-interactive, never prompts for approval.
+ARGS=(
+  exec
+  --model "$MODEL"
+  --sandbox read-only
+  -c "model_reasoning_effort=\"${EFFORT}\""
+  --cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+)
+[[ -n "$SCHEMA" ]] && ARGS+=(--output-schema "$SCHEMA")
+(( RAW )) && ARGS+=(--json)
+
+exec codex "${ARGS[@]}" "$PROMPT"
