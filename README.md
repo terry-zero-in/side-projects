@@ -48,20 +48,45 @@ Verify every finding marked "likely" or "uncertain" before building on it.
 
 ### Two models, reconciled
 
-Today: ask Claude, ask GPT, paste GPT's answer into Claude, ask Claude to reconcile.
-**That has an anchoring bug.** Claude reads GPT's answer before forming its own, so it is
-editing GPT's position rather than producing an independent one. Two answers where one
-derived from the other are one answer wearing a disguise — and the reconciliation looks
-rigorous while being worth roughly nothing.
+The flow: Claude answers in its own session, GPT answers independently, and a **fresh
+session reconciles the two**. That structure is right — independence is real, and a
+reconciler that authored neither answer has no stake in defending one. A model grading
+its own answer against a rival's is the worse judge.
 
-`/tribunal` enforces the order: Claude commits its position to disk *first*, then fires
-GPT, then reconciles. Same two models, actually independent.
+The defect is not ordering, it's **what the reconciler can do once it has both answers.**
+A fresh session holds two documents and nothing else — no repo, no files, no run history.
+So when the answers contradict each other on a *fact*, it has only the writing to go on,
+and it picks the more convincing prose.
+
+That bias has a direction. GPT writes more fluently and asserts more confidently than a
+session that was hedging against files it could actually read — so a context-free
+reconciler systematically rules for GPT on exactly the questions where Claude was
+grounded and GPT was inferring.
+
+**So the reconciling session is the one that needs tools and repo access.** It is not a
+reader comparing two essays; it is an investigator holding two witness statements, and
+factual splits get resolved by running the code, not by judging the argument.
+
+`/tribunal` runs that: establish what each side could see, sort every delta into
+factual / judgment / scope, resolve the factual bin by *checking*, then run an explicit
+pass against fluency bias before the verdict.
 
 ```bash
 bin/gpt -e xhigh "Is this schema going to bite me at 10M rows?"
 git diff | bin/gpt -s contracts/findings.schema.json "Review for correctness bugs only."
 bin/gpt -f src/underwrite.ts "Find the arithmetic error. There is one."
 ```
+
+### Which GPT surface for which question
+
+Not interchangeable — picking wrong wastes the run.
+
+| Surface | Use for | Why |
+|---|---|---|
+| **ChatGPT app** (Sol, Ultra / Deep Research) | Open questions, vendor and market research, anything needing the live web | Codex has no Deep Research. Pair with `contracts/deep-research-preamble.md`. |
+| **`bin/gpt`** (Codex) | Architecture, schema, a diff, a bug — anything grounded in this repo | Runs read-only *inside the tree*, so GPT argues from the same files Claude had. Closes the footing gap. |
+
+Both feed the same reconciler.
 
 ## Deliberate omissions
 

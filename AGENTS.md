@@ -34,7 +34,9 @@ anything already decided. Two models agreeing on a trivial question is not signa
 
 ## Disagreement protocol
 
-A second opinion is evidence, not a vote. Claude reconciles by:
+The two answers are produced independently; a fresh session reconciles them. That session
+needs repo and tool access — a reconciler with only the two documents resolves factual
+splits by prose quality, which favors whichever model wrote more confidently. Reconcile by:
 
 1. **Classify** each delta: factual (one is provably wrong), judgment (both defensible),
    or scope (they answered different questions).
